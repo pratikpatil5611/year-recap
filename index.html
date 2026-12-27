@@ -78,6 +78,7 @@ canvas.pick{cursor:crosshair}
 .result{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
 .result video{max-height:70vh;max-width:100%;border-radius:14px;background:#000}
 .cols{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+.live{display:inline-block;margin:-8px 0 18px;padding:6px 12px;border-radius:999px;background:var(--field);border:1px solid var(--line);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .site-foot{padding:18px 16px;text-align:center;color:var(--muted);font-size:13px;border-top:1px solid var(--line);background:var(--panel)}
 .site-foot a{color:var(--accent);font-weight:700;text-decoration:none}
 .site-foot a:hover{text-decoration:underline}
@@ -101,6 +102,7 @@ canvas.pick{cursor:crosshair}
   <aside class="panel" aria-label="Trip builder">
     <h1>Trip Reel</h1>
     <p class="lede">Build the map-route video everyone’s posting. Add your stops in order, pick how you got there, drop in a photo.</p>
+    <div class="live" id="live" hidden aria-live="polite"></div>
 
     <h2>Look</h2>
     <label class="f" for="title">Title on the video</label>
@@ -145,7 +147,7 @@ canvas.pick{cursor:crosshair}
 
     <h2>Trip stats</h2>
     <div id="stats" aria-live="polite"></div>
-    <p class="hint" style="margin-top:28px">Made by <a href="https://instagram.com/_pratikp_11" target="_blank" rel="noopener" style="color:var(--accent)">@_pratikp_11</a>. Your photos stay in your browser and are never uploaded.</p>
+    <p class="hint" style="margin-top:28px">Your photos stay in your browser and are never uploaded.</p>
   </aside>
 
   <main class="stage">
@@ -2440,9 +2442,6 @@ function pill(txt){
 }
 function drawTitle(){
   if(cfg.title)haloText(cfg.title,28*UI,(H>W?58:46)*UI,34*UI,800,'left',W-56*UI);
-  ctx.globalAlpha=.85;
-  haloText('Made by @_pratikp_11',28*UI,(H>W?98:84)*UI,19*UI,700,'left',W-56*UI);
-  ctx.globalAlpha=1;
 }
 function totalKm(){return legs.reduce((a,l)=>a+l.km,0);}
 function drawStats(){
@@ -2889,7 +2888,24 @@ function track(name){
 }
 function trackVisit(){
   track('pageviews');
-  try{if(!localStorage.getItem('tripreel:seen')){localStorage.setItem('tripreel:seen','1');track('visitors');}}catch(e){}
+  let first=false;
+  try{first=!localStorage.getItem('tripreel:seen');if(first)localStorage.setItem('tripreel:seen','1');}catch(e){}
+  showLiveStats(first);
+}
+/* Public counter badge: only appears once visitors reach SHOW_MIN, so early numbers don’t look small. */
+const SHOW_MIN=0;
+async function counter(name,up){
+  const r=await fetch(`https://api.counterapi.dev/v1/${TRACK_NS}/${name}${up?'/up':''}`);
+  if(!r.ok)throw new Error('counter');
+  const j=await r.json();return +j.count||0;
+}
+async function showLiveStats(first){
+  try{
+    const [v,e]=await Promise.all([counter('visitors',first),counter('exports',false).catch(()=>0)]);
+    if(v<SHOW_MIN)return;
+    const parts=[`👀 ${v.toLocaleString('en-US')} visitors`];
+    if(e>0)parts.push(`🎬 ${e.toLocaleString('en-US')} reels made`);const el=$('#live');el.textContent=parts.join('  ·  ');el.hidden=false;
+  }catch(err){}
 }
 $('#yr').textContent=new Date().getFullYear();
 applyFormat();applyTheme();renderList();renderEdit();updateStats();updateControls();loadTrip();trackVisit();
